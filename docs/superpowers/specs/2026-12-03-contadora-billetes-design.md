@@ -29,7 +29,7 @@ cuenta ya guardada.
 
 ## Restricciones
 
-- Flutter 3.47.9 / Dart 3.13.7. Android e iOS. Interfaz en español.
+- Flutter 3.47.9 / Dart 3.13.7. Android, iOS y web (Chrome). Interfaz en español.
 - Compilar iOS requiere macOS; en el equipo actual (Linux) solo se verifica Android.
 - Importes y cantidades son enteros.
 - Identificador provisional: `com.miimpulso.contadora_billetes` (cambiar antes de publicar).

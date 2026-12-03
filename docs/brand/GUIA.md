@@ -34,7 +34,7 @@ convertido a trazos y no hace falta instalar la fuente.
 
 ## Regenerar
 
-`python3 docs/brand/build.py` desde la raíz reescribe los SVG y los íconos de Android e iOS.
+`python3 docs/brand/build.py` desde la raíz reescribe los SVG y los íconos de Android, iOS y web.
 
 ## Antes de publicar
 

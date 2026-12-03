@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'models.dart';
 
@@ -32,7 +34,8 @@ class AppDatabase {
     DatabaseFactory? factory,
     String? path,
   }) async {
-    final f = factory ?? databaseFactory;
+    // The browser has no native SQLite: it runs as wasm and stores in IndexedDB.
+    final f = factory ?? (kIsWeb ? databaseFactoryFfiWeb : databaseFactory);
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'contadora.db'),
       options: OpenDatabaseOptions(

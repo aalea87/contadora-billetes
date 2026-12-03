@@ -1,4 +1,4 @@
-"""Regenera los SVG de la marca y los íconos de Android e iOS.
+"""Regenera los SVG de la marca y los íconos de Android, iOS y web.
 
 Uso, desde la raíz del repositorio (requiere fonttools, pillow, Google Chrome y URW Gothic):
     python3 docs/brand/build.py
@@ -119,6 +119,12 @@ def main():
         px = round(float(side) * int(scale))
         square.resize((px, px), Image.LANCZOS).save(png)
         assert Image.open(png).size == (px, px) and Image.open(png).mode == "RGB", png
+
+    web = ROOT / "web"
+    rounded.resize((32, 32), Image.LANCZOS).save(web / "favicon.png")
+    for px in (192, 512):
+        rounded.resize((px, px), Image.LANCZOS).save(web / f"icons/Icon-{px}.png")
+        square.resize((px, px), Image.LANCZOS).save(web / f"icons/Icon-maskable-{px}.png")
 
     for folder in ("drawable", "mipmap-anydpi-v26", "values"):
         (RES / folder).mkdir(exist_ok=True)
