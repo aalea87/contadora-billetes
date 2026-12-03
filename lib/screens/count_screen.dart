@@ -111,7 +111,7 @@ class _CountScreenState extends State<CountScreen> {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Contadora'),
+        title: const Text('fajo'),
         actions: [
           IconButton(
             tooltip: 'Historial',

@@ -16,7 +16,7 @@ class ContadoraApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Contadora de billetes',
+    title: 'fajo',
     theme: ThemeData(colorSchemeSeed: Colors.green),
     locale: const Locale('es'),
     supportedLocales: const [Locale('es')],
