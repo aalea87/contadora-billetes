@@ -138,6 +138,7 @@ class _AddDialogState extends State<_AddDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text('Nueva denominación ${widget.currency.code}'),
     content: TextField(
       autofocus: true,

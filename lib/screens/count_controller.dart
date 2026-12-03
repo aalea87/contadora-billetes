@@ -74,13 +74,15 @@ class CountController extends ChangeNotifier {
     _saving = true;
     notifyListeners();
     try {
-      await db.saveCount(
-        _currency,
-        Map.of(_quantities),
-        note: note.trim(),
-        now: now(),
-      );
-      await load();
+      final c = _currency;
+      await db.saveCount(c, Map.of(_quantities), note: note.trim(), now: now());
+      // Reset here instead of re-reading: a failed read after a successful
+      // save must not look like a failed save and invite a duplicate.
+      if (c == _currency) {
+        _loads++;
+        _quantities = {};
+        _generation++;
+      }
     } finally {
       _saving = false;
       notifyListeners();

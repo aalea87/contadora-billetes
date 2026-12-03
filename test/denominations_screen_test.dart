@@ -52,4 +52,19 @@ void main() {
     expect(await db.draft(Currency.cup), {20000: 3});
     expect((await db.denominations(Currency.cup)).first.active, isTrue);
   });
+
+  testWidgets('diálogo de añadir usable en pantalla pequeña', (t) async {
+    t.view.physicalSize = const Size(320, 568);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await pump(t);
+    await t.tap(find.text('Añadir'));
+    await t.pumpAndSettle();
+    t.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Aceptar'));
+    await t.pumpAndSettle();
+    expect(t.getSize(find.byType(TextField)).height, greaterThanOrEqualTo(56));
+    expect(t.takeException(), isNull);
+  });
 }

@@ -74,7 +74,9 @@ class _CountScreenState extends State<CountScreen> {
     var note = '';
     final accepted = await showDialog<bool>(
       context: context,
+      barrierDismissible: false, // a double tap must not close it at once
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Guardar cuenta'),
         content: TextField(
           maxLength: 100,
@@ -104,60 +106,68 @@ class _CountScreenState extends State<CountScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Contadora'),
-      actions: [
-        IconButton(
-          tooltip: 'Historial',
-          icon: const Icon(Icons.history),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => HistoryScreen(db: widget.db),
+  Widget build(BuildContext context) {
+    // Read above the Scaffold, which consumes the inset for its body.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Contadora'),
+        actions: [
+          IconButton(
+            tooltip: 'Historial',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => HistoryScreen(db: widget.db),
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) => LayoutBuilder(
-          builder: (context, box) {
-            // Landscape with the keyboard open: keep only rows and total.
-            final compact = box.maxHeight < 200;
-            return Column(
-              children: [
-                if (!compact)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: SegmentedButton<Currency>(
-                      segments: [
-                        for (final c in Currency.values)
-                          ButtonSegment(value: c, label: Text(c.code)),
-                      ],
-                      selected: {_controller.currency},
-                      onSelectionChanged: (s) => _run(
-                        _controller.select(s.single),
-                        'No se pudo cambiar de moneda.',
+        ],
+      ),
+      body: SafeArea(
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) => LayoutBuilder(
+            builder: (context, box) {
+              // Too short for rows plus buttons: keep only rows and total.
+              final compact =
+                  box.maxHeight < MediaQuery.textScalerOf(context).scale(180);
+              return Column(
+                children: [
+                  if (!compact && !typing)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: SegmentedButton<Currency>(
+                        segments: [
+                          for (final c in Currency.values)
+                            ButtonSegment(value: c, label: Text(c.code)),
+                        ],
+                        selected: {_controller.currency},
+                        onSelectionChanged: (s) => _run(
+                          _controller.select(s.single),
+                          'No se pudo cambiar de moneda.',
+                        ),
                       ),
                     ),
-                  ),
-                Expanded(child: _rows()),
-                _totalBar(compact),
-              ],
-            );
-          },
+                  Expanded(child: _rows()),
+                  _totalBar(compact, typing),
+                ],
+              );
+            },
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   // Not a lazy list: "next" on the keyboard must reach off-screen rows.
   Widget _rows() => SingleChildScrollView(
     key: ValueKey((_controller.currency, _controller.generation)),
     padding: const EdgeInsets.symmetric(horizontal: 12),
+    // The iOS number pad has no close key; dragging the list closes it.
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    physics: const AlwaysScrollableScrollPhysics(),
     child: Column(
       children: [
         for (final d in _controller.denominations)
@@ -179,14 +189,15 @@ class _CountScreenState extends State<CountScreen> {
     ),
   );
 
-  Widget _totalBar(bool compact) => Material(
+  Widget _totalBar(bool compact, bool typing) => Material(
     elevation: 4,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!compact) Text('${formatInt(_controller.bills)} billetes'),
+          if (!compact && !typing)
+            Text('${formatInt(_controller.bills)} billetes'),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerRight,
@@ -201,10 +212,17 @@ class _CountScreenState extends State<CountScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                TextButton(onPressed: _clear, child: const Text('Limpiar')),
-                FilledButton(
-                  onPressed: _controller.canSave ? _save : null,
-                  child: const Text('Guardar'),
+                Flexible(
+                  child: TextButton(
+                    onPressed: _clear,
+                    child: const Text('Limpiar'),
+                  ),
+                ),
+                Flexible(
+                  child: FilledButton(
+                    onPressed: _controller.canSave ? _save : null,
+                    child: const Text('Guardar'),
+                  ),
                 ),
               ],
             ),

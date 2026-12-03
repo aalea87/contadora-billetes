@@ -89,6 +89,78 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  void smallPhone(WidgetTester t, double scale) {
+    t.view.physicalSize = const Size(320, 568);
+    t.view.devicePixelRatio = 1;
+    t.view.viewInsets = const FakeViewPadding(bottom: 260);
+    t.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearAllTestValues);
+  }
+
+  testWidgets('doble toque en Guardar deja el diálogo abierto', (t) async {
+    await db.setDraftQuantity(Currency.cup, 100, 2);
+    await pumpApp(t);
+    final button = t.getCenter(find.text('Guardar'));
+    await t.tapAt(button);
+    await t.pump(const Duration(milliseconds: 80));
+    await t.tapAt(button);
+    await t.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  for (final scale in [1.3, 2.0]) {
+    testWidgets('con teclado y letra x$scale cabe una fila entera', (t) async {
+      smallPhone(t, scale);
+      await pumpApp(t);
+      final rows = find.ancestor(
+        of: qty(20000),
+        matching: find.byType(SingleChildScrollView),
+      );
+      final row = find.ancestor(of: qty(20000), matching: find.byType(Row));
+      expect(
+        t.getSize(rows.first).height,
+        greaterThanOrEqualTo(t.getSize(row.first).height + 8),
+      );
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('diálogo de guardar sin desbordes con letra grande', (t) async {
+    await db.setDraftQuantity(Currency.cup, 100, 2);
+    await pumpApp(t);
+    smallPhone(t, 1);
+    t.view.viewInsets = FakeViewPadding.zero;
+    await t.pumpAndSettle();
+    await t.tap(find.text('Guardar'));
+    await t.pumpAndSettle();
+    t.view.viewInsets = const FakeViewPadding(bottom: 260);
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('arrastrar la lista cierra el teclado', (t) async {
+    await pumpApp(t);
+    await t.tap(qty(20000));
+    await t.pumpAndSettle();
+    expect(t.testTextInput.isVisible, isTrue);
+    await t.drag(find.text('20 000'), const Offset(0, -150));
+    await t.pumpAndSettle();
+    expect(t.testTextInput.isVisible, isFalse);
+  });
+
+  test('si solo falla releer tras guardar, no se ofrece duplicar', () async {
+    final flaky = _ReadsFailAfterSave(db);
+    final c = CountController(flaky);
+    await c.load();
+    await c.setQuantity(100, 2);
+    await c.save('');
+    expect(c.total, 0);
+    expect(c.canSave, isFalse);
+    expect(await db.counts(), hasLength(1));
+  });
+
   test('doble guardado crea una sola cuenta', () async {
     final c = CountController(db);
     await c.load();
@@ -106,4 +178,37 @@ void main() {
     expect(c.total, 200);
     expect(c.canSave, isTrue);
   });
+}
+
+class _ReadsFailAfterSave implements AppDatabase {
+  _ReadsFailAfterSave(this.real);
+
+  final AppDatabase real;
+  bool saved = false;
+
+  @override
+  Future<List<Denomination>> denominations(Currency c) =>
+      saved ? Future.error(StateError('read')) : real.denominations(c);
+
+  @override
+  Future<Map<int, int>> draft(Currency c) => real.draft(c);
+
+  @override
+  Future<void> setDraftQuantity(Currency c, int value, int quantity) =>
+      real.setDraftQuantity(c, value, quantity);
+
+  @override
+  Future<int> saveCount(
+    Currency c,
+    Map<int, int> quantities, {
+    String note = '',
+    required DateTime now,
+  }) async {
+    final id = await real.saveCount(c, quantities, note: note, now: now);
+    saved = true;
+    return id;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
