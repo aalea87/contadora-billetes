@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../format.dart';
 import 'confirm.dart';
 import 'count_controller.dart';
+import 'denominations_screen.dart';
 
 class CountScreen extends StatefulWidget {
   const CountScreen({super.key, required this.db});
@@ -55,6 +56,17 @@ class _CountScreenState extends State<CountScreen> {
       return;
     }
     await _run(_controller.clear(), 'No se pudo limpiar.');
+  }
+
+  Future<void> _openDenominations() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            DenominationsScreen(db: widget.db, currency: _controller.currency),
+      ),
+    );
+    await _run(_controller.load(), 'No se pudo leer la cuenta.');
   }
 
   Future<void> _save() async {
@@ -143,6 +155,11 @@ class _CountScreenState extends State<CountScreen> {
               'No se pudo guardar el borrador.',
             ),
           ),
+        TextButton.icon(
+          onPressed: _openDenominations,
+          icon: const Icon(Icons.add),
+          label: const Text('Denominaciones'),
+        ),
       ],
     ),
   );
