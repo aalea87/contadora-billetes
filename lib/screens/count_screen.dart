@@ -7,6 +7,7 @@ import '../format.dart';
 import 'confirm.dart';
 import 'count_controller.dart';
 import 'denominations_screen.dart';
+import 'history_screen.dart';
 
 class CountScreen extends StatefulWidget {
   const CountScreen({super.key, required this.db});
@@ -104,7 +105,21 @@ class _CountScreenState extends State<CountScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Contadora')),
+    appBar: AppBar(
+      title: const Text('Contadora'),
+      actions: [
+        IconButton(
+          tooltip: 'Historial',
+          icon: const Icon(Icons.history),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => HistoryScreen(db: widget.db),
+            ),
+          ),
+        ),
+      ],
+    ),
     body: SafeArea(
       child: ListenableBuilder(
         listenable: _controller,
