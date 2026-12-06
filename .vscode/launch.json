@@ -9,21 +9,21 @@
             "request": "launch",
             "type": "dart",
             "deviceId": "chrome",
-            "args": ["--web-port=5000"]
+            "args": ["--web-port=5000", "--no-web-resources-cdn"]
         },
         {
-            "name": "contadora-billetes",
+            "name": "Fajo",
             "request": "launch",
             "type": "dart"
         },
         {
-            "name": "contadora-billetes (profile mode)",
+            "name": "Fajo (profile mode)",
             "request": "launch",
             "type": "dart",
             "flutterMode": "profile"
         },
         {
-            "name": "contadora-billetes (release mode)",
+            "name": "Fajo (release mode)",
             "request": "launch",
             "type": "dart",
             "flutterMode": "release"

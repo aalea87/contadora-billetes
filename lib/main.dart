@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'data/database.dart';
 import 'screens/count_screen.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,7 +18,7 @@ class ContadoraApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'fajo',
-    theme: ThemeData(colorSchemeSeed: Colors.green),
+    theme: fajoTheme,
     locale: const Locale('es'),
     supportedLocales: const [Locale('es')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,

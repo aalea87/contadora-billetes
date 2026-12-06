@@ -82,15 +82,20 @@ class _DenominationsScreenState extends State<DenominationsScreen> {
       label: const Text('Añadir'),
     ),
     body: ListView(
-      padding: const EdgeInsets.only(bottom: 88), // clear of the button
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 88), // clear of the button
       children: [
         for (final d in _items)
-          SwitchListTile(
-            key: ValueKey('den-${d.value}'),
-            title: Text(formatInt(d.value)),
-            subtitle: d.custom ? const Text('No verificada') : null,
-            value: d.active,
-            onChanged: (active) => _toggle(d, active),
+          Card(
+            child: SwitchListTile(
+              key: ValueKey('den-${d.value}'),
+              title: Text(
+                formatInt(d.value),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: d.custom ? const Text('No verificada') : null,
+              value: d.active,
+              onChanged: (active) => _toggle(d, active),
+            ),
           ),
       ],
     ),

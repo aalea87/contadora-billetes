@@ -4,6 +4,7 @@ import '../data/database.dart';
 import '../data/models.dart';
 import '../format.dart';
 import 'confirm.dart';
+import 'widgets.dart';
 
 /// Pops `true` when the count was deleted.
 class CountDetailScreen extends StatefulWidget {
@@ -39,55 +40,70 @@ class _CountDetailScreenState extends State<CountDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Detalle')),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(formatDate(count.createdAt)),
-            if (count.note.isNotEmpty)
-              Text(count.note, style: text.titleMedium),
-            const Divider(),
-            FutureBuilder(
-              future: _lines,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Text('No se pudo leer el desglose.');
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final line in snapshot.data ?? const <CountLine>[])
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${formatInt(line.value)} × '
-                              '${formatInt(line.quantity)} = '
-                              '${formatInt(line.subtotal)}',
-                              style: text.bodyLarge,
-                            ),
-                            if (line.custom)
-                              Text('No verificada', style: text.labelSmall),
-                          ],
+        child: FutureBuilder(
+          future: _lines,
+          builder: (context, snapshot) {
+            final lines = snapshot.data;
+            return ListView(
+              padding: const EdgeInsets.only(bottom: 16),
+              children: [
+                TotalCard(
+                  currency: count.currency,
+                  total: count.total,
+                  bills: lines == null ? null : billsOf(lines),
+                  footer: [
+                    formatDate(count.createdAt),
+                    if (count.note.isNotEmpty) count.note,
+                  ].join(' · '),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (snapshot.hasError)
+                        const Text('No se pudo leer el desglose.'),
+                      if (lines != null)
+                        Card(
+                          child: Column(
+                            children: [
+                              for (final line in lines)
+                                ListTile(
+                                  title: Text(
+                                    '${formatInt(line.value)} × '
+                                    '${formatInt(line.quantity)}',
+                                  ),
+                                  subtitle: line.custom
+                                      ? const Text('No verificada')
+                                      : null,
+                                  trailing: Text(
+                                    formatInt(line.subtotal),
+                                    style: text.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Theme.of(context).colorScheme.error,
+                          side: BorderSide(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                        onPressed: _delete,
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Eliminar cuenta'),
                       ),
-                  ],
-                );
-              },
-            ),
-            const Divider(),
-            Text(
-              'TOTAL ${formatInt(count.total)} ${count.currency.code}',
-              style: text.headlineSmall,
-            ),
-            const SizedBox(height: 24),
-            OutlinedButton.icon(
-              onPressed: _delete,
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Eliminar'),
-            ),
-          ],
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

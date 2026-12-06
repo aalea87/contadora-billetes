@@ -35,6 +35,29 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  Widget _card(SavedCount c) => Card(
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      title: Text.rich(
+        TextSpan(
+          text: formatInt(c.total),
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          children: [
+            TextSpan(
+              text: ' ${c.currency.code}',
+              style: const TextStyle(fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+      subtitle: Text(
+        '${formatTime(c.createdAt)} · ${c.note.isEmpty ? 'Sin nota' : c.note}',
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _open(c),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Historial')),
@@ -44,6 +67,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: SegmentedButton<Currency?>(
+              showSelectedIcon: false,
+              expandedInsets: const EdgeInsets.symmetric(horizontal: 14),
               segments: [
                 const ButtonSegment(value: null, label: Text('Todas')),
                 for (final c in Currency.values)
@@ -74,19 +99,30 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     child: Text('Todavía no hay cuentas guardadas'),
                   );
                 }
+                final now = DateTime.now();
                 return ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                   itemCount: counts.length,
                   itemBuilder: (context, i) {
                     final c = counts[i];
-                    return ListTile(
-                      title: Text('${formatInt(c.total)} ${c.currency.code}'),
-                      subtitle: Text(
-                        [
-                          formatDate(c.createdAt),
-                          if (c.note.isNotEmpty) c.note,
-                        ].join(' · '),
-                      ),
-                      onTap: () => _open(c),
+                    final day = formatDay(c.createdAt, now);
+                    final first =
+                        i == 0 ||
+                        formatDay(counts[i - 1].createdAt, now) != day;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (first)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                            child: Text(
+                              day,
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(letterSpacing: 1.2),
+                            ),
+                          ),
+                        _card(c),
+                      ],
                     );
                   },
                 );

@@ -17,6 +17,11 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  void expectTotal(WidgetTester t, String amount, String code) {
+    expect(t.widget<Text>(find.byKey(const ValueKey('total'))).data, amount);
+    expect(find.text('TOTAL · $code'), findsOneWidget);
+  }
+
   Finder qty(int v) => find.byKey(ValueKey('qty-CUP-$v'));
 
   testWidgets('cuenta, guarda y limpia el borrador', (t) async {
@@ -24,14 +29,14 @@ void main() {
     await t.enterText(qty(1000), '250');
     await t.enterText(qty(500), '40');
     await t.pumpAndSettle();
-    expect(find.text('TOTAL 270 000 CUP'), findsOneWidget);
+    expectTotal(t, '270 000', 'CUP');
     expect(find.text('290 billetes'), findsOneWidget);
-    await t.tap(find.text('Guardar'));
+    await t.tap(find.text('Guardar cuenta'));
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(FilledButton, 'Guardar').last);
     await t.pumpAndSettle();
     expect((await db.counts()).single.total, 270000);
-    expect(find.text('TOTAL 0 CUP'), findsOneWidget);
+    expectTotal(t, '0', 'CUP');
     expect(t.widget<TextField>(qty(1000)).controller!.text, '');
   });
 
@@ -50,10 +55,10 @@ void main() {
   ) async {
     await db.setDraftQuantity(Currency.cup, 100, 5);
     await pumpApp(t);
-    expect(find.text('TOTAL 500 CUP'), findsOneWidget);
+    expectTotal(t, '500', 'CUP');
     await t.tap(find.text('USD'));
     await t.pumpAndSettle();
-    expect(find.text('TOTAL 0 USD'), findsOneWidget);
+    expectTotal(t, '0', 'USD');
     await t.tap(find.text('CUP'));
     await t.pumpAndSettle();
     expect(t.widget<TextField>(qty(100)).controller!.text, '5');
@@ -70,6 +75,30 @@ void main() {
       t.getBottomLeft(find.byKey(const ValueKey('total'))).dy,
       lessThanOrEqualTo(308),
     );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('el total queda arriba de las filas', (t) async {
+    await pumpApp(t);
+    expect(
+      t.getBottomLeft(find.byKey(const ValueKey('total'))).dy,
+      lessThan(t.getTopLeft(qty(20000)).dy),
+    );
+  });
+
+  testWidgets('horizontal sin teclado: caben filas y se puede cambiar moneda', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(568, 320);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await pumpApp(t);
+    final rows = find.ancestor(
+      of: qty(20000),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(t.getSize(rows.first).height, greaterThanOrEqualTo(60));
+    expect(find.text('USD'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -101,7 +130,7 @@ void main() {
   testWidgets('doble toque en Guardar deja el diálogo abierto', (t) async {
     await db.setDraftQuantity(Currency.cup, 100, 2);
     await pumpApp(t);
-    final button = t.getCenter(find.text('Guardar'));
+    final button = t.getCenter(find.text('Guardar cuenta'));
     await t.tapAt(button);
     await t.pump(const Duration(milliseconds: 80));
     await t.tapAt(button);
@@ -132,7 +161,7 @@ void main() {
     smallPhone(t, 1);
     t.view.viewInsets = FakeViewPadding.zero;
     await t.pumpAndSettle();
-    await t.tap(find.text('Guardar'));
+    await t.tap(find.text('Guardar cuenta'));
     await t.pumpAndSettle();
     t.view.viewInsets = const FakeViewPadding(bottom: 260);
     t.platformDispatcher.textScaleFactorTestValue = 2;

@@ -49,8 +49,9 @@ void main() {
     expect(find.text('40 USD'), findsNothing);
     await t.tap(find.text('250 000 CUP'));
     await t.pumpAndSettle();
-    expect(find.text('1 000 × 250 = 250 000'), findsOneWidget);
-    await t.tap(find.text('Eliminar'));
+    expect(find.text('1 000 × 250'), findsOneWidget);
+    expect(find.text('250 billetes'), findsOneWidget);
+    await t.tap(find.text('Eliminar cuenta'));
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(FilledButton, 'Eliminar').last);
     await t.pumpAndSettle();

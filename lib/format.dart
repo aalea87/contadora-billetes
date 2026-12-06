@@ -2,7 +2,18 @@
 String formatInt(int n) =>
     n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ');
 
-String formatDate(DateTime d) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
+String _two(int n) => n.toString().padLeft(2, '0');
+
+String _date(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
+
+String formatTime(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
+
+String formatDate(DateTime d) => '${_date(d)} ${formatTime(d)}';
+
+/// History group header.
+String formatDay(DateTime d, DateTime now) {
+  final day = DateTime(d.year, d.month, d.day);
+  if (day == DateTime(now.year, now.month, now.day)) return 'HOY';
+  if (day == DateTime(now.year, now.month, now.day - 1)) return 'AYER';
+  return _date(d);
 }

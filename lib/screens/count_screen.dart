@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import '../data/database.dart';
 import '../data/models.dart';
 import '../format.dart';
+import '../theme.dart';
 import 'confirm.dart';
 import 'count_controller.dart';
 import 'denominations_screen.dart';
 import 'history_screen.dart';
+import 'widgets.dart';
 
 class CountScreen extends StatefulWidget {
   const CountScreen({super.key, required this.db});
@@ -111,7 +113,10 @@ class _CountScreenState extends State<CountScreen> {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('fajo'),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [BrandMark(), SizedBox(width: 10), Text('fajo')],
+        ),
         actions: [
           IconButton(
             tooltip: 'Historial',
@@ -130,28 +135,21 @@ class _CountScreenState extends State<CountScreen> {
           listenable: _controller,
           builder: (context, _) => LayoutBuilder(
             builder: (context, box) {
+              final scaler = MediaQuery.textScalerOf(context);
+              final slim = typing || box.maxHeight < scaler.scale(420);
               // Too short for rows plus buttons: keep only rows and total.
-              final compact =
-                  box.maxHeight < MediaQuery.textScalerOf(context).scale(180);
+              final compact = box.maxHeight < scaler.scale(180);
               return Column(
                 children: [
-                  if (!compact && !typing)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: SegmentedButton<Currency>(
-                        segments: [
-                          for (final c in Currency.values)
-                            ButtonSegment(value: c, label: Text(c.code)),
-                        ],
-                        selected: {_controller.currency},
-                        onSelectionChanged: (s) => _run(
-                          _controller.select(s.single),
-                          'No se pudo cambiar de moneda.',
-                        ),
-                      ),
-                    ),
+                  TotalCard(
+                    currency: _controller.currency,
+                    total: _controller.total,
+                    bills: _controller.bills,
+                    slim: slim,
+                    header: typing || compact ? null : _currencies(),
+                  ),
                   Expanded(child: _rows()),
-                  _totalBar(compact, typing),
+                  if (!compact) _buttons(),
                 ],
               );
             },
@@ -161,10 +159,27 @@ class _CountScreenState extends State<CountScreen> {
     );
   }
 
+  Widget _currencies() => SegmentedButton<Currency>(
+    showSelectedIcon: false,
+    style: SegmentedButton.styleFrom(
+      foregroundColor: ivory,
+      selectedForegroundColor: green,
+      selectedBackgroundColor: ivory,
+      side: const BorderSide(color: Color(0x55F6F2E9)),
+    ),
+    segments: [
+      for (final c in Currency.values)
+        ButtonSegment(value: c, label: Text(c.code)),
+    ],
+    selected: {_controller.currency},
+    onSelectionChanged: (s) =>
+        _run(_controller.select(s.single), 'No se pudo cambiar de moneda.'),
+  );
+
   // Not a lazy list: "next" on the keyboard must reach off-screen rows.
   Widget _rows() => SingleChildScrollView(
     key: ValueKey((_controller.currency, _controller.generation)),
-    padding: const EdgeInsets.symmetric(horizontal: 12),
+    padding: const EdgeInsets.symmetric(horizontal: 14),
     // The iOS number pad has no close key; dragging the list closes it.
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
     physics: const AlwaysScrollableScrollPhysics(),
@@ -189,45 +204,25 @@ class _CountScreenState extends State<CountScreen> {
     ),
   );
 
-  Widget _totalBar(bool compact, bool typing) => Material(
-    elevation: 4,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!compact && !typing)
-            Text('${formatInt(_controller.bills)} billetes'),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerRight,
-            child: Text(
-              'TOTAL ${formatInt(_controller.total)} '
-              '${_controller.currency.code}',
-              key: const ValueKey('total'),
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
+  Widget _buttons() => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: OutlinedButton(
+            onPressed: _clear,
+            child: const Text('Limpiar'),
           ),
-          if (!compact)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: TextButton(
-                    onPressed: _clear,
-                    child: const Text('Limpiar'),
-                  ),
-                ),
-                Flexible(
-                  child: FilledButton(
-                    onPressed: _controller.canSave ? _save : null,
-                    child: const Text('Guardar'),
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 2,
+          child: FilledButton(
+            onPressed: _controller.canSave ? _save : null,
+            child: const Text('Guardar cuenta', textAlign: TextAlign.center),
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -262,60 +257,89 @@ class _BillRowState extends State<_BillRow> {
   @override
   Widget build(BuildContext context) {
     final d = widget.denomination;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  formatInt(d.value),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                if (d.custom)
-                  Text(
-                    'No verificada',
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: Theme.of(context).colorScheme.error),
-                  ),
-              ],
-            ),
+    final used = widget.quantity > 0;
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 4),
+      color: used ? Colors.white : const Color(0x99FFFFFF),
+      child: Container(
+        // The gold edge marks the denominations that add to the total.
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(color: used ? gold : Colors.transparent, width: 4),
           ),
-          Expanded(
-            flex: 3,
-            child: Semantics(
-              label: 'Cantidad de billetes de ${d.value}',
-              child: TextField(
-                key: ValueKey('qty-${d.currency.code}-${d.value}'),
-                controller: _text,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.next,
-                textAlign: TextAlign.end,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter('$maxQuantity'.length),
+        ),
+        padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // One line: a wrapped amount is harder to read and too tall.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      formatInt(d.value),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (d.custom)
+                    Text(
+                      'No verificada',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
                 ],
-                decoration: const InputDecoration(
-                  hintText: '0',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (text) => widget.onChanged(int.tryParse(text) ?? 0),
               ),
             ),
-          ),
-          Expanded(
-            flex: 4,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(formatInt(d.value * widget.quantity)),
+            Expanded(
+              flex: 3,
+              child: Semantics(
+                label: 'Cantidad de billetes de ${d.value}',
+                child: TextField(
+                  key: ValueKey('qty-${d.currency.code}-${d.value}'),
+                  controller: _text,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  textAlign: TextAlign.end,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter('$maxQuantity'.length),
+                  ],
+                  decoration: InputDecoration(
+                    hintText: '0',
+                    isDense: true,
+                    filled: true,
+                    fillColor: sand,
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: green, width: 2),
+                    ),
+                  ),
+                  onChanged: (text) =>
+                      widget.onChanged(int.tryParse(text) ?? 0),
+                ),
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              flex: 4,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(used ? formatInt(d.value * widget.quantity) : ''),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
