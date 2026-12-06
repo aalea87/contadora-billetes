@@ -5,14 +5,19 @@ import '../data/models.dart';
 
 /// State of the count in progress. Every change is written to the draft.
 class CountController extends ChangeNotifier {
-  CountController(this.db, {this.now = DateTime.now});
+  CountController(
+    this.db, {
+    this.now = DateTime.now,
+    this._currency = Currency.cup,
+  });
 
   final AppDatabase db;
   final DateTime Function() now;
 
-  Currency _currency = Currency.cup;
+  Currency _currency;
   List<Denomination> _denominations = const [];
   Map<int, int> _quantities = {};
+  Set<int> _used = {};
   bool _saving = false;
   int _loads = 0;
   int _generation = 0;
@@ -24,6 +29,15 @@ class CountController extends ChangeNotifier {
   int get generation => _generation;
 
   int quantityOf(int value) => _quantities[value] ?? 0;
+
+  /// Had a quantity at the last [settle]. Lags behind typing on purpose, so a
+  /// grouped row does not move while it is being edited.
+  bool isUsed(int value) => _used.contains(value);
+
+  void settle() {
+    _used = _quantities.keys.toSet();
+    notifyListeners();
+  }
 
   Iterable<CountLine> get _lines => _quantities.entries.map(
     (e) => CountLine(value: e.key, quantity: e.value),
@@ -41,7 +55,7 @@ class CountController extends ChangeNotifier {
     _denominations = all.where((d) => d.active).toList();
     _quantities = draft;
     _generation++;
-    notifyListeners();
+    settle();
   }
 
   Future<void> select(Currency c) {
@@ -50,6 +64,7 @@ class CountController extends ChangeNotifier {
     // Drop the old rows now so nothing typed in them lands in the new currency.
     _denominations = const [];
     _quantities = {};
+    _used = {};
     notifyListeners();
     return load();
   }
@@ -81,6 +96,7 @@ class CountController extends ChangeNotifier {
       if (c == _currency) {
         _loads++;
         _quantities = {};
+        _used = {};
         _generation++;
       }
     } finally {

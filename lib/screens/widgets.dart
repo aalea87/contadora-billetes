@@ -9,12 +9,16 @@ class BrandMark extends StatelessWidget {
   const BrandMark({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const CustomPaint(size: Size(26, 20), painter: _MarkPainter());
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size(26, 20),
+    painter: _MarkPainter(Theme.of(context).colorScheme.onSurface),
+  );
 }
 
 class _MarkPainter extends CustomPainter {
-  const _MarkPainter();
+  const _MarkPainter(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -29,13 +33,13 @@ class _MarkPainter extends CustomPainter {
       note([192, 120, 424, 120, 392, 192, 160, 192]),
       Paint()..color = gold,
     );
-    final ink = Paint()..color = green;
+    final ink = Paint()..color = color;
     canvas.drawPath(note([148, 220, 340, 220, 308, 292, 116, 292]), ink);
     canvas.drawPath(note([104, 320, 200, 320, 168, 392, 72, 392]), ink);
   }
 
   @override
-  bool shouldRepaint(_MarkPainter oldDelegate) => false;
+  bool shouldRepaint(_MarkPainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// Green card with the total of one currency.
@@ -48,6 +52,7 @@ class TotalCard extends StatelessWidget {
     this.header,
     this.footer,
     this.slim = false,
+    this.compact = false,
   });
 
   final Currency currency;
@@ -59,27 +64,77 @@ class TotalCard extends StatelessWidget {
   /// One line, for short screens or while typing.
   final bool slim;
 
+  /// [header] beside the total instead of above it.
+  final bool compact;
+
+  Widget _amount(double size) => Semantics(
+    liveRegion: true,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: Text(
+        formatInt(total),
+        key: const ValueKey('total'),
+        style: TextStyle(
+          color: ivory,
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     const label = TextStyle(color: ivory, fontSize: 12, letterSpacing: 1.2);
     final title = Text('TOTAL · ${currency.code}', style: label);
-    final amount = Semantics(
-      liveRegion: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerRight,
-        child: Text(
-          formatInt(total),
-          key: const ValueKey('total'),
-          style: TextStyle(
-            color: ivory,
-            fontSize: slim ? 28 : 44,
-            fontWeight: FontWeight.w700,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+    final amount = _amount(slim ? 28 : 44);
+    final count = bills == null
+        ? null
+        : Text('${formatInt(bills!)} billetes', style: label);
+    if (compact && header != null) {
+      // Tighter letters so both captions fit on one line of a narrow phone.
+      const small = TextStyle(color: ivory, fontSize: 11);
+      return Container(
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+        padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+        decoration: BoxDecoration(
+          color: green,
+          borderRadius: BorderRadius.circular(16),
         ),
-      ),
-    );
+        child: Row(
+          children: [
+            // Capped, not flexible: a flex share it did not fill would stay
+            // empty to the right of the total.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+              ),
+              child: FittedBox(fit: BoxFit.scaleDown, child: header),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    children: [
+                      Text('TOTAL · ${currency.code}', style: small),
+                      if (bills != null)
+                        Text('${formatInt(bills!)} billetes', style: small),
+                    ],
+                  ),
+                  Align(alignment: Alignment.centerRight, child: _amount(28)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       margin: EdgeInsets.fromLTRB(14, 0, 14, slim ? 4 : 10),
       padding: EdgeInsets.symmetric(horizontal: 16, vertical: slim ? 4 : 14),
@@ -104,11 +159,7 @@ class TotalCard extends StatelessWidget {
           else ...[
             Wrap(
               alignment: WrapAlignment.spaceBetween,
-              children: [
-                title,
-                if (bills != null)
-                  Text('${formatInt(bills!)} billetes', style: label),
-              ],
+              children: [title, ?count],
             ),
             Align(alignment: Alignment.centerRight, child: amount),
           ],

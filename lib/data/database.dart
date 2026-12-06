@@ -25,6 +25,9 @@ const _seed = {
   Currency.usd: [1, 2, 5, 10, 20, 50, 100],
 };
 
+const _settingsTable =
+    'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)';
+
 class AppDatabase {
   AppDatabase._(this._db);
 
@@ -39,11 +42,12 @@ class AppDatabase {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'contadora.db'),
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _create,
-        // Add migrations here when version goes above 1.
-        onUpgrade: (db, from, to) async {},
+        onUpgrade: (db, from, to) async {
+          if (from < 2) await db.execute(_settingsTable);
+        },
       ),
     );
     return AppDatabase._(db);
@@ -81,6 +85,7 @@ class AppDatabase {
         quantity INTEGER NOT NULL,
         UNIQUE (currency, value)
       )''');
+    await db.execute(_settingsTable);
     for (final MapEntry(key: currency, value: values) in _seed.entries) {
       for (final value in values) {
         await db.insert('denominations', {
@@ -92,6 +97,16 @@ class AppDatabase {
   }
 
   Future<void> close() => _db.close();
+
+  Future<Map<String, String>> settings() async => {
+    for (final r in await _db.query('settings'))
+      r['key'] as String: r['value'] as String,
+  };
+
+  Future<void> setSetting(String key, String value) => _db.insert('settings', {
+    'key': key,
+    'value': value,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
 
   Future<List<Denomination>> denominations(Currency c) async {
     final rows = await _db.query(

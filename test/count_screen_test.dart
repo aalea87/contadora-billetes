@@ -1,5 +1,6 @@
 import 'package:contadora_billetes/data/database.dart';
 import 'package:contadora_billetes/data/models.dart';
+import 'package:contadora_billetes/data/settings.dart';
 import 'package:contadora_billetes/main.dart';
 import 'package:contadora_billetes/screens/count_controller.dart';
 import 'package:flutter/material.dart';
@@ -13,7 +14,7 @@ void main() {
   tearDown(() => db.close());
 
   Future<void> pumpApp(WidgetTester t) async {
-    await t.pumpWidget(ContadoraApp(db: db));
+    await t.pumpWidget(ContadoraApp(db: db, settings: await Settings.load(db)));
     await t.pumpAndSettle();
   }
 
