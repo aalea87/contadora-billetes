@@ -54,6 +54,8 @@ void main() {
     expect(settings.askNote, isTrue);
     expect(settings.ascending, isFalse);
     expect(settings.groupUsed, isFalse);
+    expect(settings.reconcile, isTrue);
+    expect(settings.bundleButton, isFalse);
     expect(settings.fixedCurrency, isNull);
     expect(settings.initialCurrency, Currency.cup);
     await settings.setThemeMode(ThemeMode.dark);
@@ -77,16 +79,38 @@ void main() {
       path,
       options: OpenDatabaseOptions(
         version: 1,
-        onCreate: (db, _) => db.execute(
-          'CREATE TABLE draft_lines (currency TEXT, value INTEGER, '
-          'quantity INTEGER)',
-        ),
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE draft_lines (currency TEXT, value INTEGER, '
+            'quantity INTEGER)',
+          );
+          await db.execute(
+            'CREATE TABLE denominations (id INTEGER PRIMARY KEY, '
+            'currency TEXT, value INTEGER, active INTEGER, custom INTEGER)',
+          );
+          await db.execute(
+            'CREATE TABLE counts (id INTEGER PRIMARY KEY, created_at INTEGER, '
+            'currency TEXT, note TEXT, total INTEGER)',
+          );
+        },
       ),
     );
     await old.insert('draft_lines', {
       'currency': 'CUP',
       'value': 100,
       'quantity': 3,
+    });
+    await old.insert('denominations', {
+      'currency': 'CUP',
+      'value': 500,
+      'active': 1,
+      'custom': 0,
+    });
+    await old.insert('counts', {
+      'created_at': 0,
+      'currency': 'CUP',
+      'note': 'vieja',
+      'total': 5,
     });
     await old.close();
     final upgraded = await AppDatabase.open(
@@ -95,6 +119,14 @@ void main() {
     );
     addTearDown(upgraded.close);
     expect(await upgraded.draft(Currency.cup), {100: 3});
+    final kept = (await upgraded.counts()).single;
+    expect((kept.note, kept.total, kept.expected), ('vieja', 5, null));
+    final den = (await upgraded.denominations(Currency.cup)).single;
+    expect((den.value, den.bundle, den.bundleSize), (500, null, 50));
+    await upgraded.setDenominationBundle(den.id, 25);
+    expect((await upgraded.denominations(Currency.cup)).single.bundleSize, 25);
+    await upgraded.setDraftExpected(Currency.cup, 400);
+    expect(await upgraded.draftExpected(Currency.cup), 400);
     await upgraded.setSetting('theme', 'dark');
     expect(await upgraded.settings(), {'theme': 'dark'});
   });

@@ -53,12 +53,26 @@ class SettingsScreen extends StatelessWidget {
             ),
             _toggle(
               icon: Icons.view_compact_outlined,
-              title: 'Resumen compacto',
-              detail: 'El total ocupa menos y deja ver más billetes',
+              title: 'Diseño compacto',
+              detail: 'Resumen y filas ocupan menos y dejan ver más billetes',
               value: settings.compactSummary,
               onChanged: (v) => _apply(context, settings.setCompactSummary(v)),
             ),
             const _Section('COMPORTAMIENTO'),
+            _toggle(
+              icon: Icons.balance,
+              title: 'Cuadre de caja',
+              detail: 'Compara lo contado con lo que debería haber',
+              value: settings.reconcile,
+              onChanged: (v) => _apply(context, settings.setReconcile(v)),
+            ),
+            _toggle(
+              icon: Icons.library_add_outlined,
+              title: 'Botón de fajo',
+              detail: 'Avanzado: un toque suma un fajo. Su tamaño se define en cada denominación',
+              value: settings.bundleButton,
+              onChanged: (v) => _apply(context, settings.setBundleButton(v)),
+            ),
             _toggle(
               icon: Icons.delete_sweep_outlined,
               title: 'Confirmar al limpiar',

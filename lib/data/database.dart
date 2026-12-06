@@ -28,6 +28,12 @@ const _seed = {
 const _settingsTable =
     'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)';
 
+const _expectedTable =
+    'CREATE TABLE draft_expected '
+    '(currency TEXT PRIMARY KEY, amount INTEGER NOT NULL)';
+const _bundleColumn = 'ALTER TABLE denominations ADD COLUMN bundle INTEGER';
+const _expectedColumn = 'ALTER TABLE counts ADD COLUMN expected INTEGER';
+
 class AppDatabase {
   AppDatabase._(this._db);
 
@@ -42,11 +48,16 @@ class AppDatabase {
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'contadora.db'),
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 4,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _create,
         onUpgrade: (db, from, to) async {
           if (from < 2) await db.execute(_settingsTable);
+          if (from < 3) {
+            await db.execute(_expectedTable);
+            await db.execute(_expectedColumn);
+          }
+          if (from < 4) await db.execute(_bundleColumn);
         },
       ),
     );
@@ -61,6 +72,7 @@ class AppDatabase {
         value INTEGER NOT NULL,
         active INTEGER NOT NULL DEFAULT 1,
         custom INTEGER NOT NULL DEFAULT 0,
+        bundle INTEGER,
         UNIQUE (currency, value)
       )''');
     await db.execute('''
@@ -86,6 +98,8 @@ class AppDatabase {
         UNIQUE (currency, value)
       )''');
     await db.execute(_settingsTable);
+    await db.execute(_expectedTable);
+    await db.execute(_expectedColumn);
     for (final MapEntry(key: currency, value: values) in _seed.entries) {
       for (final value in values) {
         await db.insert('denominations', {
@@ -123,8 +137,22 @@ class AppDatabase {
           value: r['value'] as int,
           active: r['active'] == 1,
           custom: r['custom'] == 1,
+          bundle: r['bundle'] as int?,
         ),
     ];
+  }
+
+  /// [bundle]: null restores the default, 0 hides the button.
+  Future<void> setDenominationBundle(int id, int? bundle) {
+    if (bundle != null) {
+      RangeError.checkValueInInterval(bundle, 0, maxQuantity, 'bundle');
+    }
+    return _db.update(
+      'denominations',
+      {'bundle': bundle},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<void> addDenomination(Currency c, int value) async {
@@ -187,14 +215,75 @@ class AppDatabase {
     }
   }
 
+  Future<int?> draftExpected(Currency c) async {
+    final rows = await _db.query(
+      'draft_expected',
+      where: 'currency = ?',
+      whereArgs: [c.code],
+    );
+    return rows.isEmpty ? null : rows.single['amount'] as int;
+  }
+
+  Future<void> setDraftExpected(Currency c, int? amount) async {
+    if (amount == null) {
+      await _db.delete(
+        'draft_expected',
+        where: 'currency = ?',
+        whereArgs: [c.code],
+      );
+    } else {
+      RangeError.checkValueInInterval(amount, 1, maxExpected, 'amount');
+      await _db.insert('draft_expected', {
+        'currency': c.code,
+        'amount': amount,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
+
   Future<void> clearDraft(Currency c) =>
-      _db.delete('draft_lines', where: 'currency = ?', whereArgs: [c.code]);
+      _db.transaction((txn) => _deleteDraft(txn, c));
+
+  static Future<void> _deleteDraft(Transaction txn, Currency c) async {
+    for (final table in ['draft_lines', 'draft_expected']) {
+      await txn.delete(table, where: 'currency = ?', whereArgs: [c.code]);
+    }
+  }
+
+  /// Puts back a cleared draft, unless a new one has been started since.
+  Future<void> restoreDraft(
+    Currency c,
+    Map<int, int> quantities,
+    int? expected,
+  ) => _db.transaction((txn) async {
+    for (final table in ['draft_lines', 'draft_expected']) {
+      final started = await txn.query(
+        table,
+        where: 'currency = ?',
+        whereArgs: [c.code],
+      );
+      if (started.isNotEmpty) return;
+    }
+    for (final MapEntry(:key, :value) in quantities.entries) {
+      await txn.insert('draft_lines', {
+        'currency': c.code,
+        'value': key,
+        'quantity': value,
+      });
+    }
+    if (expected != null) {
+      await txn.insert('draft_expected', {
+        'currency': c.code,
+        'amount': expected,
+      });
+    }
+  });
 
   /// Saves the quantities and clears the draft of [c] atomically.
   Future<int> saveCount(
     Currency c,
     Map<int, int> quantities, {
     String note = '',
+    int? expected,
     required DateTime now,
   }) async {
     for (final q in quantities.values) {
@@ -225,6 +314,7 @@ class AppDatabase {
         'currency': c.code,
         'note': note,
         'total': total,
+        'expected': expected,
       });
       for (final line in lines) {
         await txn.insert('count_lines', {
@@ -234,11 +324,7 @@ class AppDatabase {
           'custom': line.custom ? 1 : 0,
         });
       }
-      await txn.delete(
-        'draft_lines',
-        where: 'currency = ?',
-        whereArgs: [c.code],
-      );
+      await _deleteDraft(txn, c);
       return id;
     });
   }
@@ -262,6 +348,7 @@ class AppDatabase {
           ),
           note: r['note'] as String,
           total: r['total'] as int,
+          expected: r['expected'] as int?,
         ),
     ];
   }
@@ -282,6 +369,54 @@ class AppDatabase {
         ),
     ];
   }
+
+  /// Makes the saved count the draft of its currency, replacing any draft
+  /// there. The count itself stays. Hidden denominations it used come back,
+  /// or their bills would count without showing.
+  Future<Currency> draftFromCount(int countId) => _db.transaction((txn) async {
+    final rows = await txn.query(
+      'counts',
+      where: 'id = ?',
+      whereArgs: [countId],
+    );
+    if (rows.isEmpty) throw StateError('no such count');
+    final c = Currency.values.byName(
+      (rows.single['currency'] as String).toLowerCase(),
+    );
+    final lines = await txn.query(
+      'count_lines',
+      where: 'count_id = ?',
+      whereArgs: [countId],
+    );
+    await _deleteDraft(txn, c);
+    for (final line in lines) {
+      final value = line['value'] as int;
+      await txn.insert('draft_lines', {
+        'currency': c.code,
+        'value': value,
+        'quantity': line['quantity'],
+      });
+      await txn.insert('denominations', {
+        'currency': c.code,
+        'value': value,
+        'custom': line['custom'],
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await txn.update(
+        'denominations',
+        {'active': 1},
+        where: 'currency = ? AND value = ?',
+        whereArgs: [c.code, value],
+      );
+    }
+    final expected = rows.single['expected'] as int?;
+    if (expected != null) {
+      await txn.insert('draft_expected', {
+        'currency': c.code,
+        'amount': expected,
+      });
+    }
+    return c;
+  });
 
   Future<void> deleteCount(int id) =>
       _db.delete('counts', where: 'id = ?', whereArgs: [id]);

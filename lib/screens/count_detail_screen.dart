@@ -6,7 +6,8 @@ import '../format.dart';
 import 'confirm.dart';
 import 'widgets.dart';
 
-/// Pops `true` when the count was deleted.
+/// Pops `true` when the count was deleted, or its [Currency] when it was
+/// loaded to continue counting.
 class CountDetailScreen extends StatefulWidget {
   const CountDetailScreen({super.key, required this.db, required this.count});
 
@@ -33,6 +34,33 @@ class _CountDetailScreenState extends State<CountDetailScreen> {
     }
   }
 
+  Future<void> _continue() async {
+    final c = widget.count.currency;
+    try {
+      final busy =
+          (await widget.db.draft(c)).isNotEmpty ||
+          await widget.db.draftExpected(c) != null;
+      if (busy &&
+          (!mounted ||
+              !await confirm(
+                context,
+                'Ya tienes una cuenta de ${c.code} sin guardar. '
+                    '¿Reemplazarla por esta?',
+                'Reemplazar',
+              ))) {
+        return;
+      }
+      await widget.db.draftFromCount(widget.count.id);
+      if (mounted) Navigator.pop(context, c);
+    } catch (error) {
+      debugPrint('$error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo cargar la cuenta.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final count = widget.count;
@@ -54,6 +82,10 @@ class _CountDetailScreenState extends State<CountDetailScreen> {
                   footer: [
                     formatDate(count.createdAt),
                     if (count.note.isNotEmpty) count.note,
+                    if (count.expected case final expected?) ...[
+                      'Debería haber ${formatInt(expected)}',
+                      formatDifference(count.total, expected),
+                    ],
                   ].join(' · '),
                 ),
                 Padding(
@@ -86,6 +118,21 @@ class _CountDetailScreenState extends State<CountDetailScreen> {
                             ],
                           ),
                         ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _continue,
+                        icon: const Icon(Icons.restore),
+                        label: const Text('Continuar esta cuenta'),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                        child: Text(
+                          'Se carga en Contar. Al guardar se crea una cuenta '
+                          'nueva y esta se conserva.',
+                          textAlign: TextAlign.center,
+                          style: text.bodySmall,
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(

@@ -3,6 +3,13 @@ import 'package:flutter/foundation.dart';
 import '../data/database.dart';
 import '../data/models.dart';
 
+/// What [CountController.clear] removed, to undo it.
+typedef Cleared = ({
+  Currency currency,
+  Map<int, int> quantities,
+  int? expected,
+});
+
 /// State of the count in progress. Every change is written to the draft.
 class CountController extends ChangeNotifier {
   CountController(
@@ -18,6 +25,7 @@ class CountController extends ChangeNotifier {
   List<Denomination> _denominations = const [];
   Map<int, int> _quantities = {};
   Set<int> _used = {};
+  int? _expected;
   bool _saving = false;
   int _loads = 0;
   int _generation = 0;
@@ -45,15 +53,26 @@ class CountController extends ChangeNotifier {
   int get total => totalOf(_lines);
   int get bills => billsOf(_lines);
   bool get canSave => total > 0 && !_saving;
+  int? get expected => _expected;
+
+  Future<void> setExpected(int? amount) async {
+    final c = _currency;
+    await db.setDraftExpected(c, amount);
+    if (c != _currency) return;
+    _expected = amount;
+    notifyListeners();
+  }
 
   Future<void> load() async {
     final load = ++_loads;
     final c = _currency;
     final all = await db.denominations(c);
     final draft = await db.draft(c);
+    final expected = await db.draftExpected(c);
     if (load != _loads) return; // a newer load replaced this one
     _denominations = all.where((d) => d.active).toList();
     _quantities = draft;
+    _expected = expected;
     _generation++;
     settle();
   }
@@ -65,6 +84,7 @@ class CountController extends ChangeNotifier {
     _denominations = const [];
     _quantities = {};
     _used = {};
+    _expected = null;
     notifyListeners();
     return load();
   }
@@ -79,24 +99,49 @@ class CountController extends ChangeNotifier {
     return db.setDraftQuantity(_currency, value, quantity);
   }
 
-  Future<void> clear() async {
-    await db.clearDraft(_currency);
+  /// Null when there was nothing to clear.
+  Future<Cleared?> clear() async {
+    final cleared = (
+      currency: _currency,
+      quantities: Map.of(_quantities),
+      expected: _expected,
+    );
+    await db.clearDraft(cleared.currency);
+    await load();
+    return cleared.quantities.isEmpty && cleared.expected == null
+        ? null
+        : cleared;
+  }
+
+  Future<void> restore(Cleared cleared) async {
+    await db.restoreDraft(
+      cleared.currency,
+      cleared.quantities,
+      cleared.expected,
+    );
     await load();
   }
 
-  Future<void> save(String note) async {
+  Future<void> save(String note, {bool reconcile = true}) async {
     if (!canSave) return;
     _saving = true;
     notifyListeners();
     try {
       final c = _currency;
-      await db.saveCount(c, Map.of(_quantities), note: note.trim(), now: now());
+      await db.saveCount(
+        c,
+        Map.of(_quantities),
+        note: note.trim(),
+        expected: reconcile ? _expected : null,
+        now: now(),
+      );
       // Reset here instead of re-reading: a failed read after a successful
       // save must not look like a failed save and invite a duplicate.
       if (c == _currency) {
         _loads++;
         _quantities = {};
         _used = {};
+        _expected = null;
         _generation++;
       }
     } finally {

@@ -22,13 +22,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Future<List<SavedCount>> _query() => widget.db.counts(currency: _filter);
 
   Future<void> _open(SavedCount count) async {
-    final deleted = await Navigator.push<bool>(
+    final result = await Navigator.push<Object>(
       context,
       MaterialPageRoute(
         builder: (_) => CountDetailScreen(db: widget.db, count: count),
       ),
     );
-    if (deleted == true && mounted) {
+    if (!mounted) return;
+    // Loaded to continue: hand its currency on to the counting screen.
+    if (result is Currency) {
+      Navigator.pop(context, result);
+    } else if (result == true) {
       setState(() {
         _counts = _query();
       });
@@ -51,7 +55,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       ),
       subtitle: Text(
-        '${formatTime(c.createdAt)} · ${c.note.isEmpty ? 'Sin nota' : c.note}',
+        [
+          formatTime(c.createdAt),
+          c.note.isEmpty ? 'Sin nota' : c.note,
+          if (c.expected case final expected?)
+            formatDifference(c.total, expected),
+        ].join(' · '),
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _open(c),

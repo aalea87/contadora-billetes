@@ -224,6 +224,9 @@ class _ReadsFailAfterSave implements AppDatabase {
   Future<Map<int, int>> draft(Currency c) => real.draft(c);
 
   @override
+  Future<int?> draftExpected(Currency c) => real.draftExpected(c);
+
+  @override
   Future<void> setDraftQuantity(Currency c, int value, int quantity) =>
       real.setDraftQuantity(c, value, quantity);
 
@@ -232,6 +235,7 @@ class _ReadsFailAfterSave implements AppDatabase {
     Currency c,
     Map<int, int> quantities, {
     String note = '',
+    int? expected,
     required DateTime now,
   }) async {
     final id = await real.saveCount(c, quantities, note: note, now: now);

@@ -28,6 +28,8 @@ class Settings extends ChangeNotifier {
   bool get askNote => _values['askNote'] != 'false';
   bool get ascending => _values['ascending'] == 'true';
   bool get groupUsed => _values['groupUsed'] == 'true';
+  bool get reconcile => _values['reconcile'] != 'false';
+  bool get bundleButton => _values['bundleButton'] == 'true';
 
   /// Currency to open with; null means the last one used.
   Currency? get fixedCurrency =>
@@ -44,6 +46,8 @@ class Settings extends ChangeNotifier {
   Future<void> setAskNote(bool on) => _put('askNote', '$on');
   Future<void> setAscending(bool on) => _put('ascending', '$on');
   Future<void> setGroupUsed(bool on) => _put('groupUsed', '$on');
+  Future<void> setReconcile(bool on) => _put('reconcile', '$on');
+  Future<void> setBundleButton(bool on) => _put('bundleButton', '$on');
   Future<void> setFixedCurrency(Currency? c) =>
       _put('startCurrency', c?.name ?? 'last');
   Future<void> setLastCurrency(Currency c) => _put('lastCurrency', c.name);

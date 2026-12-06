@@ -53,6 +53,7 @@ class TotalCard extends StatelessWidget {
     this.footer,
     this.slim = false,
     this.compact = false,
+    this.reconcile,
   });
 
   final Currency currency;
@@ -66,6 +67,9 @@ class TotalCard extends StatelessWidget {
 
   /// [header] beside the total instead of above it.
   final bool compact;
+
+  /// The till check, if any.
+  final Widget? reconcile;
 
   Widget _amount(double size) => Semantics(
     liveRegion: true,
@@ -85,6 +89,13 @@ class TotalCard extends StatelessWidget {
     ),
   );
 
+  Widget _withReconcile(Widget summary) => reconcile == null
+      ? summary
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [summary, reconcile!],
+        );
+
   @override
   Widget build(BuildContext context) {
     const label = TextStyle(color: ivory, fontSize: 12, letterSpacing: 1.2);
@@ -103,35 +114,37 @@ class TotalCard extends StatelessWidget {
           color: green,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Row(
-          children: [
-            // Capped, not flexible: a flex share it did not fill would stay
-            // empty to the right of the total.
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+        child: _withReconcile(
+          Row(
+            children: [
+              // Capped, not flexible: a flex share it did not fill would stay
+              // empty to the right of the total.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                ),
+                child: FittedBox(fit: BoxFit.scaleDown, child: header),
               ),
-              child: FittedBox(fit: BoxFit.scaleDown, child: header),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    children: [
-                      Text('TOTAL · ${currency.code}', style: small),
-                      if (bills != null)
-                        Text('${formatInt(bills!)} billetes', style: small),
-                    ],
-                  ),
-                  Align(alignment: Alignment.centerRight, child: _amount(28)),
-                ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      children: [
+                        Text('TOTAL · ${currency.code}', style: small),
+                        if (bills != null)
+                          Text('${formatInt(bills!)} billetes', style: small),
+                      ],
+                    ),
+                    Align(alignment: Alignment.centerRight, child: _amount(28)),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -149,7 +162,12 @@ class TotalCard extends StatelessWidget {
           if (slim)
             Row(
               children: [
-                Flexible(child: title), // wraps with large text
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [title, ?reconcile], // wraps with large text
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Align(alignment: Alignment.centerRight, child: amount),
@@ -162,10 +180,94 @@ class TotalCard extends StatelessWidget {
               children: [title, ?count],
             ),
             Align(alignment: Alignment.centerRight, child: amount),
+            ?reconcile,
           ],
           if (footer != null)
             Text(footer!, textAlign: TextAlign.end, style: label),
         ],
+      ),
+    );
+  }
+}
+
+/// Expected amount and verdict, on the green card. Tapping edits the amount.
+class Reconciliation extends StatelessWidget {
+  const Reconciliation({
+    super.key,
+    required this.total,
+    required this.expected,
+    required this.onTap,
+    this.short = false,
+  });
+
+  final int total;
+  final int? expected;
+  final VoidCallback onTap;
+
+  /// Only the verdict, for the one-line card.
+  final bool short;
+
+  @override
+  Widget build(BuildContext context) {
+    const label = TextStyle(color: ivory, fontSize: 13);
+    final expected = this.expected;
+    final verdict = expected == null
+        ? null
+        : Text(
+            formatDifference(total, expected),
+            key: const ValueKey('difference'),
+            style: label.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: total == expected
+                  ? const Color(0xFFA8E6C1)
+                  : total > expected
+                  ? gold
+                  : const Color(0xFFFFB4A9),
+            ),
+          );
+    final ask = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.balance, color: ivory, size: 16),
+        const SizedBox(width: 6),
+        Text(
+          expected == null ? 'Cuadrar' : 'Debería haber ${formatInt(expected)}',
+          style: label,
+        ),
+      ],
+    );
+    // One line each: huge amounts or large text shrink instead of stacking up.
+    Widget line(Widget child) => FittedBox(fit: BoxFit.scaleDown, child: child);
+    return Semantics(
+      button: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: const ValueKey('reconcile'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: short
+              ? line(verdict ?? ask)
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: Align(
+                    heightFactor: 1,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        children: [
+                          line(ask),
+                          if (verdict != null) line(verdict),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+        ),
       ),
     );
   }

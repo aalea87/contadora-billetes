@@ -30,6 +30,9 @@ class _CountScreenState extends State<CountScreen> {
     currency: widget.settings.initialCurrency,
   );
 
+  final _buttonsKey = GlobalKey();
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undo;
+
   @override
   void initState() {
     super.initState();
@@ -42,11 +45,31 @@ class _CountScreenState extends State<CountScreen> {
     super.dispose();
   }
 
-  void _show(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _show(
+    String message, {
+    SnackBarAction? action,
+  }) {
+    if (!mounted) return null;
+    // Floating above the buttons, so a notice never hides them.
+    final buttons = _buttonsKey.currentContext?.size?.height ?? 0;
+    final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+    return messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: action,
+        persist: false,
+        duration: Duration(seconds: action == null ? 3 : 6),
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(14, 0, 14, buttons),
+      ),
+    );
+  }
+
+  /// Withdraws the offer to undo, once there is new work it could clash with.
+  void _dropUndo() {
+    if (_undo == null) return;
+    _undo = null;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
   }
 
   Future<bool> _run(Future<void> action, String failure) async {
@@ -66,10 +89,77 @@ class _CountScreenState extends State<CountScreen> {
         !await confirm(context, '¿Limpiar la cuenta de $code?', 'Limpiar')) {
       return;
     }
-    await _run(_controller.clear(), 'No se pudo limpiar.');
+    _dropUndo();
+    Cleared? cleared;
+    await _run(() async {
+      cleared = await _controller.clear();
+    }(), 'No se pudo limpiar.');
+    final undo = cleared;
+    if (undo == null) return;
+    final offer = _show(
+      'Cuenta ${undo.currency.code} limpiada',
+      action: SnackBarAction(
+        label: 'Deshacer',
+        onPressed: () {
+          _undo = null;
+          _run(_controller.restore(undo), 'No se pudo recuperar la cuenta.');
+        },
+      ),
+    );
+    _undo = offer;
+    offer?.closed.then((_) {
+      if (_undo == offer) _undo = null;
+    });
+  }
+
+  Future<void> _editExpected() async {
+    var input = '${_controller.expected ?? ''}';
+    final amount = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('Debería haber (${_controller.currency.code})'),
+        content: TextFormField(
+          key: const ValueKey('expected'),
+          initialValue: input,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter('$maxExpected'.length),
+          ],
+          decoration: const InputDecoration(labelText: 'Monto esperado'),
+          onChanged: (text) => input = text,
+          onFieldSubmitted: (_) =>
+              Navigator.pop(context, int.tryParse(input) ?? 0),
+        ),
+        actions: [
+          if (_controller.expected != null)
+            TextButton(
+              onPressed: () => Navigator.pop(context, 0),
+              child: const Text('Quitar'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, int.tryParse(input) ?? 0),
+            child: const Text('Aceptar'),
+          ),
+        ],
+      ),
+    );
+    if (amount == null) return; // cancelled; 0 removes the check
+    _dropUndo();
+    await _run(
+      _controller.setExpected(amount == 0 ? null : amount),
+      'No se pudo guardar el monto esperado.',
+    );
   }
 
   Future<void> _openDenominations() async {
+    _dropUndo();
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -80,7 +170,28 @@ class _CountScreenState extends State<CountScreen> {
     await _run(_controller.load(), 'No se pudo leer la cuenta.');
   }
 
+  Future<void> _openHistory() async {
+    _dropUndo();
+    final loaded = await Navigator.push<Currency>(
+      context,
+      MaterialPageRoute<Currency>(builder: (_) => HistoryScreen(db: widget.db)),
+    );
+    if (loaded == null || !mounted) return;
+    await _run(
+      loaded == _controller.currency
+          ? _controller.load()
+          : _controller.select(loaded),
+      'No se pudo leer la cuenta.',
+    );
+    _run(
+      widget.settings.setLastCurrency(loaded),
+      'No se pudo recordar la moneda.',
+    );
+    _show('Cuenta cargada. Al guardar se creará una nueva.');
+  }
+
   Future<void> _openSettings() async {
+    _dropUndo();
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -105,10 +216,11 @@ class _CountScreenState extends State<CountScreen> {
   }
 
   Future<void> _save() async {
+    _dropUndo();
     final note = widget.settings.askNote ? await _askNote() : '';
     if (note == null) return;
     if (await _run(
-      _controller.save(note),
+      _controller.save(note, reconcile: widget.settings.reconcile),
       'No se pudo guardar. La cuenta se conserva.',
     )) {
       _show('Cuenta guardada');
@@ -159,12 +271,7 @@ class _CountScreenState extends State<CountScreen> {
           IconButton(
             tooltip: 'Historial',
             icon: const Icon(Icons.history),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => HistoryScreen(db: widget.db),
-              ),
-            ),
+            onPressed: _openHistory,
           ),
           IconButton(
             tooltip: 'Configuración',
@@ -182,6 +289,7 @@ class _CountScreenState extends State<CountScreen> {
               final slim = typing || box.maxHeight < scaler.scale(420);
               // Too short for rows plus buttons: keep only rows and total.
               final compact = box.maxHeight < scaler.scale(180);
+              final header = typing || compact ? null : _currencies();
               return Column(
                 children: [
                   TotalCard(
@@ -190,7 +298,17 @@ class _CountScreenState extends State<CountScreen> {
                     bills: _controller.bills,
                     slim: slim,
                     compact: widget.settings.compactSummary,
-                    header: typing || compact ? null : _currencies(),
+                    header: header,
+                    reconcile: widget.settings.reconcile
+                        ? Reconciliation(
+                            total: _controller.total,
+                            expected: _controller.expected,
+                            onTap: _editExpected,
+                            short:
+                                header == null ||
+                                (slim && !widget.settings.compactSummary),
+                          )
+                        : null,
                   ),
                   Expanded(child: _rows()),
                   if (!compact) _buttons(),
@@ -220,6 +338,7 @@ class _CountScreenState extends State<CountScreen> {
     ],
     selected: {_controller.currency},
     onSelectionChanged: (s) {
+      _dropUndo();
       _run(_controller.select(s.single), 'No se pudo cambiar de moneda.');
       _run(
         widget.settings.setLastCurrency(s.single),
@@ -253,10 +372,15 @@ class _CountScreenState extends State<CountScreen> {
               key: ValueKey(d.id),
               denomination: d,
               quantity: _controller.quantityOf(d.value),
-              onChanged: (q) => _run(
-                _controller.setQuantity(d.value, q),
-                'No se pudo guardar el borrador.',
-              ),
+              compact: widget.settings.compactSummary,
+              bundle: widget.settings.bundleButton ? d.bundleSize : null,
+              onChanged: (q) {
+                _dropUndo();
+                _run(
+                  _controller.setQuantity(d.value, q),
+                  'No se pudo guardar el borrador.',
+                );
+              },
               onDone: _controller.settle,
             ),
         ],
@@ -265,6 +389,7 @@ class _CountScreenState extends State<CountScreen> {
   );
 
   Widget _buttons() => Padding(
+    key: _buttonsKey,
     padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
     child: Row(
       children: [
@@ -294,6 +419,8 @@ class _BillRow extends StatefulWidget {
     required this.quantity,
     required this.onChanged,
     required this.onDone,
+    required this.compact,
+    this.bundle,
   });
 
   final Denomination denomination;
@@ -303,6 +430,12 @@ class _BillRow extends StatefulWidget {
   /// The quantity field lost focus.
   final VoidCallback onDone;
 
+  /// Subtotal under the amount, instead of in a column of its own.
+  final bool compact;
+
+  /// Bills added by the bundle button; null hides it.
+  final int? bundle;
+
   @override
   State<_BillRow> createState() => _BillRowState();
 }
@@ -311,6 +444,19 @@ class _BillRowState extends State<_BillRow> {
   late final _text = TextEditingController(
     text: widget.quantity == 0 ? '' : '${widget.quantity}',
   );
+
+  @override
+  void didUpdateWidget(_BillRow old) {
+    super.didUpdateWidget(old);
+    // Changed from outside the field, by the bundle button.
+    if ((int.tryParse(_text.text) ?? 0) != widget.quantity) {
+      final text = widget.quantity == 0 ? '' : '${widget.quantity}';
+      _text.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -343,7 +489,7 @@ class _BillRowState extends State<_BillRow> {
           child: Row(
             children: [
               Expanded(
-                flex: 3,
+                flex: widget.compact ? 4 : 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -357,6 +503,17 @@ class _BillRowState extends State<_BillRow> {
                         ),
                       ),
                     ),
+                    // Under the value, not in a column of its own: the width
+                    // goes to the field and the bundle button.
+                    if (widget.compact && used)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          formatInt(d.value * widget.quantity),
+                          key: ValueKey('subtotal-${d.value}'),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
                     if (d.custom)
                       Text(
                         'No verificada',
@@ -368,7 +525,7 @@ class _BillRowState extends State<_BillRow> {
                 ),
               ),
               Expanded(
-                flex: 3,
+                flex: widget.compact ? 5 : 3,
                 child: Focus(
                   canRequestFocus: false,
                   skipTraversal: true,
@@ -410,18 +567,54 @@ class _BillRowState extends State<_BillRow> {
                   ),
                 ),
               ),
-              Expanded(
-                flex: 4,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(used ? formatInt(d.value * widget.quantity) : ''),
+              if (widget.bundle case final bundle?) _bundleButton(bundle),
+              if (!widget.compact)
+                Expanded(
+                  flex: widget.bundle == null ? 4 : 3,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      used ? formatInt(d.value * widget.quantity) : '',
+                      key: ValueKey('subtotal-${d.value}'),
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
       ),
     );
   }
+
+  // Out of keyboard traversal: "next" must go from field to field. Tapping it
+  // does not regroup rows, which would move the button from under the finger.
+  Widget _bundleButton(int bundle) => Padding(
+    padding: const EdgeInsets.only(left: 6),
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      descendantsAreTraversable: false,
+      child: SizedBox(
+        width: 54,
+        child: OutlinedButton(
+          key: ValueKey('bundle-${widget.denomination.value}'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(54, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
+          onPressed: widget.quantity + bundle > maxQuantity
+              ? null
+              : () => widget.onChanged(widget.quantity + bundle),
+          child: FittedBox(
+            child: Text(
+              '+$bundle',
+              semanticsLabel:
+                  'Sumar $bundle billetes de ${widget.denomination.value}',
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

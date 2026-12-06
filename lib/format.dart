@@ -17,3 +17,11 @@ String formatDay(DateTime d, DateTime now) {
   if (day == DateTime(now.year, now.month, now.day - 1)) return 'AYER';
   return _date(d);
 }
+
+/// Verdict of counted [total] against [expected].
+String formatDifference(int total, int expected) {
+  if (total == expected) return 'Cuadra ✓';
+  return total > expected
+      ? 'Sobra ${formatInt(total - expected)}'
+      : 'Falta ${formatInt(expected - total)}';
+}
